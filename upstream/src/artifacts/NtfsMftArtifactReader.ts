@@ -33,11 +33,6 @@ export class NtfsMftArtifactReader extends PositionalArtifactReader<ArtifactForm
     super(path, "$MFT stream", admitted);
   }
 
-  formatMetadata(): ArtifactFormatMetadata | undefined {
-    const metadata = this.preparedFormatMetadata;
-    return metadata === undefined ? undefined : structuredClone(metadata);
-  }
-
   override async open(
     entry: ArtifactEntry,
     _signal?: AbortSignal,
