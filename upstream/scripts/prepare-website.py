@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from website import (
-    PageMetadata, REDIRECT_ROUTES, REDIRECT_RULES_PATH, SOCIAL_FIGURES, SITE_ORIGIN,
+    HeadOnlyMetadata, REDIRECT_ROUTES, REDIRECT_RULES_PATH, SOCIAL_FIGURES, SITE_ORIGIN,
     head_meta_keys, html_documents, indexable_pages, page_url, write_download_member,
 )
 from website_agents import NOTES_DOWNLOAD_PATH, SITEMAP_PATH, generated_asset_paths, prepare_discovery, prepare_markdown
@@ -124,11 +124,19 @@ def breadcrumb_list(source, url):
     from bs4 import BeautifulSoup, Comment
 
     def inactive(node):
-        return (
+        if (
             node.name in ("template", "script", "style")
             or node.has_attr("hidden")
             or (node.get("aria-hidden") or "").lower() == "true"
-        )
+        ):
+            return True
+        for parent in node.parents:
+            if parent.name != "details" or parent.has_attr("open"):
+                continue
+            summary = parent.find("summary", recursive=False)
+            if summary is None or (node is not summary and summary not in node.parents):
+                return True
+        return False
 
     document = BeautifulSoup(source, "html5lib")
     trail = next(
@@ -179,14 +187,13 @@ def breadcrumb_list(source, url):
     }
 
 
-class SharingHeadParser(PageMetadata):
+class SharingHeadParser(HeadOnlyMetadata):
     """Collect the active metadata used by search images and redirect pages."""
 
     def __init__(self, source):
-        super().__init__()
         self.lang = None
         self.meta_tags = []
-        self.feed(source)
+        super().__init__(source, finalize=False)
 
     def handle_element_start(self, tag, attrs):
         if (

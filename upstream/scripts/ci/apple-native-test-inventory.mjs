@@ -2,6 +2,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { darwinGatedTests } from "./darwin-gated-tests.mjs";
+import { gitRepository } from "./git-repository.mjs";
+import {
+  isCheckoutTest,
+  publicationCheckoutRules,
+  testCheckout,
+} from "./test-selection.mjs";
 
 export const requiredAppleTests = [
   "tests/acceptance/inesContainer.test.ts",
@@ -49,11 +55,27 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const phase = process.argv[2];
-  if (phase !== "compiler" && phase !== "packaged")
+  const both = phase === "--github-output";
+  if (!both && phase !== "compiler" && phase !== "packaged")
     throw new Error("Expected the compiler or packaged Apple test phase");
   const inventory = appleNativeTestInventory(darwinGatedTests(process.cwd()));
-  const tests = inventory[phase];
-  if (tests.length === 0)
-    throw new Error(`No tests were selected for the ${phase} Apple phase`);
-  console.log(tests.join(" "));
+  const phases = both ? Object.keys(inventory) : [phase];
+  const lines = phases.map((name) => {
+    const tests = inventory[name];
+    if (tests.length === 0)
+      throw new Error(`No tests were selected for the ${name} Apple phase`);
+    const paths = tests.join(" ");
+    return both ? `${name}=${paths}` : paths;
+  });
+  if (both) {
+    const files = [...inventory.compiler, ...inventory.packaged];
+    const regular =
+      files.every(isCheckoutTest) && gitRepository().regularFilesAtHead(files);
+    const rules = publicationCheckoutRules((test) => files.includes(test));
+    for (const [name, tests] of Object.entries(inventory)) {
+      const checkout = regular ? testCheckout(rules, tests) : "";
+      lines.push(`${name}_checkout=${checkout}`);
+    }
+  }
+  console.log(lines.join("\n"));
 }

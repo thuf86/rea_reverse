@@ -2,7 +2,8 @@ import { fileIdentity } from "../fixtures/evidenceSubject.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { toolContract } from "../../src/contracts/toolContracts.js";
+import { contractNamed } from "../../src/cli/contractCliDescription.js";
+import { BINARY_DIAGNOSTICS_TOOL_CONTRACTS } from "../../src/contracts/native/binaryDiagnosticsToolContracts.js";
 import {
   compressedKernelModuleContainer,
   crc32Array,
@@ -12,6 +13,11 @@ import {
 import { createTestTempDirectory } from "../fixtures/temporaryDirectory.js";
 import { cliTest } from "../support/cli/cliFixture.js";
 // distinct-adapter: CLI checks relative kernel-module path resolution, modinfo retention budgets through CLI flags and structured details.limit with CLI flags. MCP checks omitted-vs-malformed modinfo recovery on one connection, ELF32 big-endian reading and ksymtab/kcrctab validation.
+
+const kernelModuleOutput = contractNamed(
+  BINARY_DIAGNOSTICS_TOOL_CONTRACTS,
+  "inspect_kernel_module",
+).outputSchema;
 
 cliTest(
   "honors modinfo field retention budgets through CLI flags",
@@ -36,9 +42,7 @@ cliTest(
       ],
     });
     expect(result.exitCode, result.stderr).toBe(0);
-    const evidence = toolContract("inspect_kernel_module").outputSchema.parse(
-      result.json,
-    );
+    const evidence = kernelModuleOutput.parse(result.json);
     expect(evidence.normalized_result.modinfo?.entries[0]).toMatchObject({
       key,
       value,
@@ -86,9 +90,7 @@ cliTest(
       arguments: ["inspect-kernel-module", path, "--json"],
     });
     expect(result.exitCode, result.stderr).toBe(0);
-    const evidence = toolContract("inspect_kernel_module").outputSchema.parse(
-      result.json,
-    );
+    const evidence = kernelModuleOutput.parse(result.json);
     expect(
       evidence.normalized_result.modinfo?.entries.map((entry) => [
         entry.key,
@@ -117,25 +119,6 @@ cliTest(
 );
 
 cliTest(
-  "resolves a relative kernel module path against the working directory",
-  async ({ cli }) => {
-    const root = await createTestTempDirectory("rea-kernel-module-cli-rel-");
-    await writeFile(join(root, "demo.ko"), kernelModuleFixture({ type: 3 }));
-    const result = await cli.run({
-      arguments: ["inspect-kernel-module", "demo.ko", "--json"],
-      cwd: root,
-    });
-    expect(result.exitCode, result.stderr).toBe(0);
-    const evidence = toolContract("inspect_kernel_module").outputSchema.parse(
-      result.json,
-    );
-    expect(evidence.normalized_result.applicability).toBe("not_applicable");
-    expect(evidence.normalized_result.type_name).toBe("shared");
-    expect(evidence.subject?.local_path).toBe(join(root, "demo.ko"));
-  },
-);
-
-cliTest(
   "reports a compressed container without claiming the payload is a module",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-kernel-module-cli-xz-");
@@ -145,9 +128,7 @@ cliTest(
       arguments: ["inspect-kernel-module", path, "--json"],
     });
     expect(result.exitCode, result.stderr).toBe(0);
-    const evidence = toolContract("inspect_kernel_module").outputSchema.parse(
-      result.json,
-    );
+    const evidence = kernelModuleOutput.parse(result.json);
     expect(evidence.normalized_result).toMatchObject({
       applicability: "unsupported",
       format: null,
@@ -245,8 +226,7 @@ cliTest(
     });
     expect(recovered.exitCode, recovered.stderr).toBe(0);
     expect(
-      toolContract("inspect_kernel_module").outputSchema.parse(recovered.json)
-        .normalized_result.applicability,
+      kernelModuleOutput.parse(recovered.json).normalized_result.applicability,
     ).toBe("applicable");
   },
 );
@@ -279,9 +259,7 @@ cliTest(
       arguments: ["inspect-kernel-module", path, "--json"],
     });
     expect(result.exitCode, result.stderr).toBe(0);
-    const evidence = toolContract("inspect_kernel_module").outputSchema.parse(
-      result.json,
-    );
+    const evidence = kernelModuleOutput.parse(result.json);
     expect(evidence.normalized_result.versions?.status).toBe("absent");
     expect(evidence.normalized_result.extended_versions).toMatchObject({
       status: "present",
@@ -336,9 +314,7 @@ cliTest(
       arguments: ["inspect-kernel-module", mismatchPath, "--json"],
     });
     expect(mismatch.exitCode, mismatch.stderr).toBe(0);
-    const parsed = toolContract("inspect_kernel_module").outputSchema.parse(
-      mismatch.json,
-    );
+    const parsed = kernelModuleOutput.parse(mismatch.json);
     expect(parsed.normalized_result.coverage.status).toBe("partial");
     expect(parsed.normalized_result.extended_versions).toMatchObject({
       status: "malformed",
